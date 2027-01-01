@@ -36,37 +36,32 @@ const config = {
   tools,
 };
 
-async function main() {
-  let interaction = await ai.interactions.create({
-    ...config,
-    input: userQuestion,
-    
+let interaction = await ai.interactions.create({
+  ...config,
+  input: userQuestion,
+});
+
+for (let turn = 0; turn < 5; turn++) {
+  const calls = interaction.steps.filter((s) => s.type === "function_call");
+  if (calls.length === 0) break; // no more tools needed: we have the answer
+
+  const results = calls.map((call) => {
+    const handler = toolHandlers[call.name];
+    const result = handler
+      ? handler(call.arguments)
+      : { error: `Unknown tool: ${call.name}` };
+    return {
+      type: "function_result",
+      call_id: call.id, // links the result to the request
+      name: call.name,
+      result: JSON.stringify(result),
+    };
   });
 
-  for (let turn = 0; turn < 5; turn++) {
-    const calls = interaction.steps.filter((s) => s.type === "function_call");
-    if (calls.length === 0) break; // no more tools needed: we have the answer
-
-    const results = calls.map((call) => {
-      const handler = toolHandlers[call.name];
-      const result = handler
-        ? handler(call.arguments)
-        : { error: `Unknown tool: ${call.name}` };
-      return {
-        type: "function_result",
-        call_id: call.id, // links the result to the request
-        name: call.name,
-        result: JSON.stringify(result),
-      };
-    });
-
-    interaction = await ai.interactions.create({
-      ...config,
-      previous_interaction_id: interaction.id, // keeps the conversation history
-      input: results,
-    });
-  }
-  console.log(interaction.output_text);
+  interaction = await ai.interactions.create({
+    ...config,
+    previous_interaction_id: interaction.id, // keeps the conversation history
+    input: results,
+  });
 }
-
-await main();
+console.log(interaction.output_text);
